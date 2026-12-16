@@ -1,0 +1,7 @@
+- text: Home
+  link: /
+- text: 한국어
+  link: /ko/
+- text: GitHub
+  link: https://github.com/dure-one/dure-sijang
+  external: true

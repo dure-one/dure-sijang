@@ -21,3 +21,8 @@ node.core
 scripts/certificate*
 
 reference/
+
+# Jekyll
+_site/
+.bundle/
+Gemfile.lock
