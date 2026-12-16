@@ -60,57 +60,79 @@ $ adb logcat -v time -s *:V > fullcat.log
 $ adb logcat -s Dure-Sijang > uadcat.log
 ```
 
-### Create Upload Keystore
+### Android Mipmap icons generation
+https://easyappicon.com/
 
-generate keystore file in ./mobile/app dir
+### Google Play Keys (Automated)
+
+**Quick Start**: Use the automated script to generate all keys at once:
+
+Download app public key(encryption_public_key.pem) from : https://play.google.com/console/u/0/developers/app/protect-with-play
+* on this instruction we don't share upload key. upload key and release key is per app.
+
 ```bash
-$ ~/.local/jdk-24.0.1/bin/keytool -genkey -v -keystore release.keystore -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+cd mobile
+./googleplaykey.sh /path/to/encryption_public_key.pem [password]
 ```
 
-check key password
+All key files are saved to `../.upload/` (one level above `mobile/`, never committed):
+- `release.keystore` — upload key (used by build scripts and CI)
+- `app-dure-sijang-signing.keystore` — app signing key
+- `upload_certificate.pem` — for resetting upload key on Play Console
+- `release.keystore.base64` — base64-encoded keystore for CI secrets
+- `app-dure-sijang-signing-play-generated.zip` — encrypted key for Play Console
+
+This script:
+- Checks for existing keystores (prevents overwrite)
+- Generates `release.keystore` (upload key)
+- Generates `app-dure-sijang-signing.keystore` (app signing key)
+- Exports `upload_certificate.pem`
+- Downloads pepk.jar
+- Creates encrypted .zip for Play Console
+
+### Android keystore for github workflow
+
+Export to base64 for CI/CD (googleplaykey.sh already does this automatically):
 ```bash
-$ ~/.local/jdk-24.0.1/bin/keytool -list -v -keystore release.keystore -storepass <STOREPASSWORD> -alias upload -keypass <STOREPASSWORD>
+base64 ../.upload/release.keystore > ../.upload/release.keystore.base64
 ```
 
-create keystore.properties file in ./mobile/app dir
-```bash
-storePassword=<STOREPASSWORD>
-keyPassword=<STOREPASSWORD>
-keyAlias=upload
-storeFile=release.keystore
-```
+Set GitHub secrets:
+- `KEYSTORE_BASE64=<output from above>`
+- `STORE_PASSWORD=<UPLOAD_PASSWORD>`
+- `KEY_PASSWORD=<UPLOAD_PASSWORD>`
+- `KEY_ALIAS=upload`
+- `GOOGLEPLAY_TRACK=qa`
 
-### Android keystore for github workflow 
+for GOOGLEPLAY_TRACK, qa is internal track, alpha, beta are testing tracks, production is production track.
 
-Set github secrets on -Repository *Settings > -Security > -Secrets and variables > *Actions > -Repository secrets.
-
-Export keystore to github vars.
-```bash
-# Encode keystore to base64 (output to file directly)
-$ base64 release.keystore release.keystore.base64
-
-# Or output to stdout for piping
-$ base64 release.keystore > release.keystore.base64
-
-# KEYSTORE_BASE64=<ENCODED_KEY>
-# STORE_PASSWORD=<STOREPASSWORD>
-# KEY_PASSWORD=<STOREPASSWORD>
-# KEY_ALIAS=upload
-```
+Create Service Account for Google Play autoupload
+[Create Service Account](https://github.com/r0adkll/upload-google-play/tree/master#configure-access-via-service-account)
 
 ### Upload signing key on google play
 
-To upload java singing keystore to google play. You need download upload-encryption key from store.
+**Download encryption public key from Play Console**
+- Go to App Integrity > App Signing
+- Download `encryption_public_key.pem` anywhere (pass path as argument to `googleplaykey.sh`)
 
-App Integrity > Change Signing key > Export and upload a key(not using Java Keystore) > Download encryption public key
-move it to ```./android/app/```.
+**Upload to Play Console**
+- Go to App Integrity > App Signing
+- Upload `../.upload/app-dure-sijang-signing-play-generated.zip`
 
-```bash
-$ cd android/app
-$ wget https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
-$ java -jar pepk.jar --keystore=release.keystore --alias=upload --output=release-signing-play-generated.zip --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
-```
-upload created ```release-signing-play-generated.zip``` file.
+**Key Summary**:
+- **Upload Key** (`release.keystore`): signs APK locally
+- **App Signing Keys** (one per app): Unique, managed by Google Play
+
+### Reset Upload Key on Google Play Console
+
+When changing upload key (security update, key compromise, or new keystore):
+
+**Upload to Play Console**
+- Go to App Integrity > Change Signing Key
+- Select "Reset Upload Key"
+- Choose reason (e.g., "분실됨" / "Lost", "손상됨" / "Compromised", "비밀번호를 잊어버림" / "Forgot password")
+- Upload `../.upload/upload_certificate.pem`
+- Submit and wait for approval
 
 ### Windows codesign certificate for github workflow
 
@@ -133,8 +155,8 @@ $ openssl pkcs12 -info -in certificate.pfx -noout -passin pass:<WINDOWS_CERT_PAS
 
 ### Submit app to Google Playstore
 1. register google play console
-2. internal testing and pass 14 days with published testing
-3. add credentials to github repository secrets
+2. create unique upload key, app signing key for each app (see "Upload signing key" section above)
+3. add service account and upload key to github repository secrets.
 4. run github workflow
 
 ### App testing
@@ -150,6 +172,20 @@ https://play.google.com/console/u/1/developers/8469971848379081167/app/497607944
 - other instructions : https://dure-sijang.pages.dev/docs/usage
 ```
 
+### Publish to Snapstore
+```
+$ sudo apt update && sudo apt install -y snapd
+$ sudo systemctl enable --now snapd.socket
+$ sudo snap install snapd
+$ sudo snap install snapcraft --classic
+$ sudo snap refresh snapd snapcraft
+```
+
+1. register snap name in https://snapcraft.io/snaps
+2. update app settings in https://snapcraft.io/dure-sijang/releases
+
+docs : https://documentation.ubuntu.com/snapcraft/stable/how-to/publishing/publish-a-snap/
+
 ### Submit app to Fdroid
 1. fork fdroid data repository in gitlab (https://gitlab.com/fdroid/fdroiddata)
 2. clone forked repository (git clone https://gitlab.com/nikescar/fdroiddata)
@@ -160,9 +196,30 @@ https://play.google.com/console/u/1/developers/8469971848379081167/app/497607944
 
 docs : https://f-droid.org/en/docs/
 
-### Publish to Flathub
-https://docs.flathub.org/docs/for-app-authors/submission
+### Publish to Flathub(Flatpak)
+1. fork flathub data repository(https://github.com/flathub/flathub) in github. uncheck clone "only master branch". 
+2. clone "new-pr" branch(git clone https://github.com/nikescar/flathub -b new-pr) from the fork. and move to app name(app.dure.sijang) branch (git checkout -b app.dure.sijang)
+3. copy files from the directory (../deploy/flatpak/*) and edit properly.
+4. commit and make PR against flathub/flathub(new-pr branch) repository.
+5. pass the test.
+
+docs : https://docs.flathub.org/docs/for-app-authors/submission
 
 ### Publish to Huawei
 https://docs.nhncloud.com/en/Mobile%20Service/IAP/en/console-huawei-guide/
 
+### Publish to Msstore
+https://partner.microsoft.com/en-us/dashboard/apps-and-games/overview
+
+### Publish to Choco
+https://mtirion.medium.com/publish-a-net-console-app-to-chocolatey-using-github-actions-29eaa60a8668
+
+### Publish to Winget
+https://github.com/isaacrlevin/winget-publish-action
+
+### Publish with cloudsmith
+https://cloudsmith.io/~nikescar/repos/dure/upload/
+
+### Publish with Goreleaser
+
+Homebrew : https://dev.to/hadlow/how-to-release-to-homebrew-with-goreleaser-github-actions-and-semantic-release-2gbb
