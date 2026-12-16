@@ -1,0 +1,6 @@
+- text: Guide
+  items:
+    - text: Home
+      link: /
+    - text: 한국어
+      link: /ko/

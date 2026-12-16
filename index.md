@@ -1,26 +1,41 @@
 ---
-title: dure-sijang
-titleTemplate: A mycart browser for browsing multiple stores with dual-mode support.
 layout: home
+title: Dure-Sijang
+description: Mycart designated browser — browse multiple mycart stores with webview and API modes.
+alternates:
+  - lang: ko
+    url: /ko/
 
 hero:
-  text: Browse multiple mycart stores with WebView and API modes.
+  name: Dure-Sijang
+  text: Browse multiple mycart stores
+  tagline: Dual-mode navigation — WebView for full sites, API mode for native performance.
+  image:
+    src: /assets/images/logo.png
+    alt: Dure-Sijang logo
   actions:
-    - text: Readme
-      link: /readme
+    - theme: brand
+      text: Get Started
+      link: https://github.com/dure-one/dure-sijang/releases/latest
     - theme: alt
       text: GitHub
       link: https://github.com/dure-one/dure-sijang
-  image:
-    src: /imgs/logo.png
+
+features:
+  - title: Dual-Mode Browsing
+    details: WebView mode for full website rendering via wry. API mode for native egui UI calling mycart REST API directly.
+  - title: Store Directory
+    details: Synchronize mycart stores from dure.one directory. Multi-tab browsing with persistent sessions and history.
+  - title: Shopping Cart
+    details: In-app cart management in API mode with product browsing. Offline support with SQLite caching.
 ---
 
-| Arch          | Windows        | MacOS         | Linux        | Android        | IOS         |
-|:--------------|:--------------:|:-------------:|:------------:|:--------------:|--------------:|
-| X86_64(AMD64) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64.exe) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64-apple-darwin) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64-unknown-linux-musl) [SNAP](https://snapcraft.io/dure-sijang) | [APK](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-all-signed.apk) [Google Play](https://play.google.com/store/apps/details?id=app.dure.sijang) | - |
-| AARCH64(ARM64)| [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64.exe) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64-apple-darwin) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64-unknown-linux-musl) | [APK](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-all-signed.apk) [Google Play](https://play.google.com/store/apps/details?id=app.dure.sijang) | - |
+## Download
 
-[Latest Release](https://github.com/dure-one/dure-sijang/releases)<br/>
+| Arch | Windows | macOS | Linux | Android |
+|:-----|:-------:|:-----:|:-----:|:-------:|
+| x86_64 | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64.exe) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64-apple-darwin) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-x86_64-unknown-linux-musl) | [APK](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-all-signed.apk) |
+| i686 | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-i686.exe) | — | — | — |
+| aarch64 | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64.exe) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64-apple-darwin) | [GUI](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-aarch64-unknown-linux-musl) | [APK](https://github.com/dure-one/dure-sijang/releases/latest/download/dure-sijang-all-signed.apk) |
 
-
-mdx-sitegen-solidbase is made with [solidbase](https://solidbase.dev/) and based on [solidbase-docs](https://github.com/kobaltedev/solidbase/tree/main/docs)
+[Latest Release](https://github.com/dure-one/dure-sijang/releases)

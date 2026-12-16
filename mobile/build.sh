@@ -1,9 +1,39 @@
 #!/usr/bin/env bash
+# build script for local development
+# Usage: ./build.sh [--aab --store-password <pw> --key-password <kpw> [--key-alias <alias>]]
+
+BUILD_AAB=0
+STORE_PASSWORD_ARG=""
+KEY_PASSWORD_ARG=""
+KEY_ALIAS_ARG="release"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --aab) BUILD_AAB=1; shift ;;
+        --store-password) STORE_PASSWORD_ARG="$2"; shift 2 ;;
+        --key-password) KEY_PASSWORD_ARG="$2"; shift 2 ;;
+        --key-alias) KEY_ALIAS_ARG="$2"; shift 2 ;;
+        *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+done
+
+if [[ $BUILD_AAB -eq 1 ]]; then
+    [[ -z "$STORE_PASSWORD_ARG" ]] && { echo "Error: --store-password required with --aab"; exit 1; }
+    [[ -z "$KEY_PASSWORD_ARG" ]] && { echo "Error: --key-password required with --aab"; exit 1; }
+    KEYSTORE_SRC="$(cd "$(dirname "$0")/.." && pwd)/.upload/release.keystore"
+    [[ ! -f "$KEYSTORE_SRC" ]] && { echo "Error: keystore not found at $KEYSTORE_SRC"; exit 1; }
+fi
 
 # extrepo enable debian_official
 # [[ $(dpkg -l|grep libssl-dev|grep -c "libssl-dev") -lt 1 ]] && apt install libssl-dev squashfs-tools
 # [[ $(which x|grep -c "/x") -lt 1 ]] && cargo install xbuild
 [[ ! -d "$HOME/.local" ]] && mkdir -p $HOME/.local $HOME/.android $HOME/Downloads
+
+# Install Alpine Linux dependencies for Rust toolchain
+if [[ -f /etc/alpine-release ]]; then
+    echo "Installing Alpine Linux dependencies for Rust..."
+    apk add --no-cache libgcc gcompat build-base || true
+fi
 
 # install rust if not exists
 if [[ ! -f "$HOME/.cargo/bin/rustc" ]]; then
@@ -14,26 +44,26 @@ if [[ ! -f "$HOME/.cargo/bin/rustc" ]]; then
 fi
 source $HOME/.cargo/env
 
-if [[ -f /etc/debian_version ]] && [[ ! -d "$HOME/.local/jdk-24.0.1/bin" ]]; then
+if [[ -f /etc/debian_version ]] && [[ ! -d "$HOME/.local/jdk-24.0.2/bin" ]]; then
     echo "Installing JDK 24..." # https://jdk.java.net/25/
-    durl="https://download.java.net/java/GA/jdk24.0.1/24a58e0e276943138bf3e963e6291ac2/9/GPL/openjdk-24.0.1_linux-x64_bin.tar.gz"
+    durl="https://download.java.net/java/GA/jdk24.0.2/fdc5d0102fe0414db21410ad5834341f/12/GPL/openjdk-24.0.2_linux-x64_bin.tar.gz"
     pushd "$HOME/Downloads"
-    [[ ! -f "openjdk-24.0.1_linux-x64_bin.tar.gz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    tar -zxvf openjdk-24.0.1_linux-x64_bin.tar.gz 2>&1 1>/dev/null
-    mv jdk-24.0.1/ $HOME/.local/
+    [[ ! -f "openjdk-24.0.2_linux-x64_bin.tar.gz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    tar -zxvf openjdk-24.0.2_linux-x64_bin.tar.gz 2>&1 1>/dev/null
+    mv jdk-24.0.2/ $HOME/.local/
     popd
 elif [[ -f /etc/alpine-release ]] && [[ ! $(which java) ]]; then
     echo "Installing OpenJDK 21..."
     apk add openjdk21-jdk
 fi
 
-if [[ ! -d "$HOME/.local/LLVM-20.1.0-Linux-X64/bin" ]]; then
+if [[ ! -d "$HOME/.local/LLVM-20.1.8-Linux-X64/bin" ]]; then
     echo "Installing LLVM20..."
-    durl="https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.0/LLVM-20.1.0-Linux-X64.tar.xz"
+    durl="https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.8/LLVM-20.1.8-Linux-X64.tar.xz"
     pushd "$HOME/Downloads"
-    [[ ! -f "LLVM-20.1.0-Linux-X64.tar.xz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    tar -xvf LLVM-20.1.0-Linux-X64.tar.xz 2>&1 1>/dev/null
-    mv LLVM-20.1.0-Linux-X64 $HOME/.local/
+    [[ ! -f "LLVM-20.1.8-Linux-X64.tar.xz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    tar -xvf LLVM-20.1.8-Linux-X64.tar.xz 2>&1 1>/dev/null
+    mv LLVM-20.1.8-Linux-X64 $HOME/.local/
     popd
 fi
 
@@ -49,31 +79,31 @@ fi
 
 if [[ ! -d "$HOME/.local/kotlinc/bin" ]]; then
     echo "Installing android kotlin compiler..."
-    durl="https://github.com/JetBrains/kotlin/releases/download/v2.2.0/kotlin-compiler-2.2.0.zip"
+    durl="https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip"
     pushd "$HOME/Downloads"
-    [[ ! -f "kotlin-compiler-2.2.0.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    unzip kotlin-compiler-2.2.0.zip 2>&1 1>/dev/null
+    [[ ! -f "kotlin-compiler-2.5.0.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    unzip kotlin-compiler-2.5.0.zip 2>&1 1>/dev/null
     mv kotlinc $HOME/.local/
     popd
 fi
 
-if [[ ! -d "$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.2.0/bin" ]]; then
+if [[ ! -d "$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.5.0/bin" ]]; then
     echo "Installing android kotlin native..."
-    durl="https://github.com/JetBrains/kotlin/releases/download/v2.2.0/kotlin-native-prebuilt-linux-x86_64-2.2.0.tar.gz"
+    durl="https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-native-prebuilt-linux-x86_64-2.5.0.tar.gz"
     pushd "$HOME/Downloads"
-    [[ ! -f "kotlin-native-prebuilt-linux-x86_64-2.2.0.tar.gz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    tar -zxvf kotlin-native-prebuilt-linux-x86_64-2.2.0.tar.gz 2>&1 1>/dev/null
-    mv kotlin-native-prebuilt-linux-x86_64-2.2.0 $HOME/.local
+    [[ ! -f "kotlin-native-prebuilt-linux-x86_64-2.5.0.tar.gz" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    tar -zxvf kotlin-native-prebuilt-linux-x86_64-2.5.0.tar.gz 2>&1 1>/dev/null
+    mv kotlin-native-prebuilt-linux-x86_64-2.5.0 $HOME/.local
     popd
 fi
 
-if [[ ! -d "$HOME/.local/gradle-9.0.0" ]]; then
+if [[ ! -d "$HOME/.local/gradle-9.9.4" ]]; then
     echo "Installing android gradle..."
-    durl="https://services.gradle.org/distributions/gradle-9.0.0-bin.zip"
+    durl="https://services.gradle.org/distributions/gradle-9.9.4-bin.zip"
     pushd "$HOME/Downloads"
-    [[ ! -f "gradle-9.0.0-bin.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    unzip gradle-9.0.0-bin.zip 2>&1 1>/dev/null
-    mv gradle-9.0.0 $HOME/.local
+    [[ ! -f "gradle-9.9.4-bin.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    unzip gradle-9.9.4-bin.zip 2>&1 1>/dev/null
+    mv gradle-9.9.4 $HOME/.local
     popd
 fi
 
@@ -81,64 +111,77 @@ if [[ ! -d "$HOME/.android/cmdline-tools/latest" ]]; then
     echo "Installing android cmdline-tools..."
     durl="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
     pushd "$HOME/Downloads"
-    [[ ! -f "commandlinetools-linux-11076708_latest.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    unzip commandlinetools-linux-11076708_latest.zip 2>&1 1>/dev/null
-    mkdir -p $HOME/.android/cmdline-tools
-    mv cmdline-tools $HOME/.android/cmdline-tools/latest
+    if [[ ! -f "commandlinetools-linux-11076708_latest.zip" ]]; then
+        wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null || {
+            echo "Warning: Failed to download cmdline-tools. Skipping..."
+            popd
+            sleep 0
+        }
+    fi
+    if [[ -f "commandlinetools-linux-11076708_latest.zip" ]]; then
+        unzip commandlinetools-linux-11076708_latest.zip 2>&1 1>/dev/null
+        mkdir -p $HOME/.android/cmdline-tools
+        mv cmdline-tools $HOME/.android/cmdline-tools/latest
+    fi
     popd
 fi
 
-if [[ ! -d "$HOME/.android/ndk/android-ndk-r28c" ]]; then
+if [[ ! -d "$HOME/.android/ndk/android-ndk-r30" ]]; then
     echo "Installing android ndk..."
-    durl="https://dl.google.com/android/repository/android-ndk-r28c-linux.zip"
+    durl="https://dl.google.com/android/repository/android-ndk-r30-linux.zip"
     pushd "$HOME/Downloads"
-    [[ ! -f "android-ndk-r28c-linux.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
-    unzip android-ndk-r28c-linux.zip 2>&1 1>/dev/null
+    [[ ! -f "android-ndk-r30-linux.zip" ]] && wget --directory-prefix="$HOME/Downloads" "${durl}" 2>&1 1>/dev/null
+    unzip android-ndk-r30-linux.zip 2>&1 1>/dev/null
     mkdir -p $HOME/.android/ndk
-    mv android-ndk-r28c $HOME/.android/ndk
+    mv android-ndk-r30 $HOME/.android/ndk
     popd
 fi
 
 # if latest folder name in $HOME/.android/ndk is not equal to $HOME/.cache/x/Android.ndk/latest contents
-# if [[ $(cat $HOME/.cache/x/Android.ndk/latest) != "android-ndk-r28c" ]]; then
+# if [[ $(cat $HOME/.cache/x/Android.ndk/latest) != "android-ndk-r30" ]]; then
 #     bash android.ndk.sh
 # fi
 
 # ```
-# warning: ring@0.17.14: Compiler family detection failed due to error: ToolNotFound: failed to find tool "/root/.android/ndk/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/bin/clang": No such file or directory (os error 2)
-# warning: ring@0.17.14: Compiler family detection failed due to error: ToolNotFound: failed to find tool "/root/.android/ndk/android-ndk-r28c/toolchains/llvm/prebuilt/linux-x86_64/bin/clang": No such file or directory (os error 2)
+# warning: ring@0.17.14: Compiler family detection failed due to error: ToolNotFound: failed to find tool "/root/.android/ndk/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/bin/clang": No such file or directory (os error 2)
+# warning: ring@0.17.14: Compiler family detection failed due to error: ToolNotFound: failed to find tool "/root/.android/ndk/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/bin/clang": No such file or directory (os error 2)
 # error: failed to run custom build command for `ring v0.17.14`
 # ```
 # apk add gcompat
 
-[[ -d "$HOME/.local/jdk-24.0.1" ]] && export PATH=$PATH:$HOME/.local/jdk-24.0.1/bin
-export PATH=$PATH:$HOME/.local/LLVM-20.1.0-Linux-X64/bin
+[[ -d "$HOME/.local/jdk-24.0.2" ]] && export PATH=$PATH:$HOME/.local/jdk-24.0.2/bin
+export PATH=$PATH:$HOME/.local/LLVM-20.1.8-Linux-X64/bin
 export PATH=$PATH:$HOME/.android/platform-tools
-export PATH=$PATH:$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.2.0/bin
+export PATH=$PATH:$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.5.0/bin
 export PATH=$PATH:$HOME/.local/kotlinc/bin
-export PATH=$PATH:$HOME/.local/gradle-9.0.0/bin
+export PATH=$PATH:$HOME/.local/gradle-9.9.4/bin
 export PATH=$PATH:$HOME/.android/cmdline-tools/latest/bin
 
-if [[ -d "$HOME/.local/jdk-24.0.1" ]]; then
-    export JAVA_HOME=$HOME/.local/jdk-24.0.1
+if [[ -d "$HOME/.local/jdk-24.0.2" ]]; then
+    export JAVA_HOME=$HOME/.local/jdk-24.0.2
 elif [[ -f /etc/alpine-release ]]; then
     # Set JAVA_HOME for Alpine's OpenJDK installation
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 fi
 export ANDROID_HOME=$HOME/.android
-export ANDROID_NDK_HOME=$HOME/.android/ndk/android-ndk-r28c/
-export NDK_HOME=$HOME/.android/ndk/android-ndk-r28c/
-export ANDROID_NDK_ROOT=$HOME/.android/ndk
+export ANDROID_NDK_HOME=$HOME/.android/ndk/android-ndk-r30
+export NDK_HOME=$HOME/.android/ndk/android-ndk-r30/
+export ANDROID_NDK_ROOT=$HOME/.android/ndk/android-ndk-r30
+export LIBCLANG_PATH=$HOME/.android/ndk/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/lib
+export PATH=$PATH:$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
 export ANDROID_CMDLINE_TOOLS=$HOME/.android/cmdline-tools/latest/bin
 export ANDROID_TOOLS=$HOME/.android/tools/bin
 export ANDROID_PLATFORM_TOOLS=$HOME/.android/platform-tools
 
-[[ $(grep -c "jdk-24.0.1" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/jdk-24.0.1/bin" >> $HOME/.bashrc
-[[ $(grep -c "LLVM-20.1.0-Linux-X64" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/LLVM-20.1.0-Linux-X64/bin" >> $HOME/.bashrc
+# Create .bashrc if it doesn't exist
+touch $HOME/.bashrc
+
+[[ $(grep -c "jdk-24.0.2" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/jdk-24.0.2/bin" >> $HOME/.bashrc
+[[ $(grep -c "LLVM-20.1.8-Linux-X64" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/LLVM-20.1.8-Linux-X64/bin" >> $HOME/.bashrc
 [[ $(grep -c "platform-tools" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.android/platform-tools" >> $HOME/.bashrc
-[[ $(grep -c "kotlin-native-prebuilt-linux-x86_64-2.2.0" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.2.0/bin" >> $HOME/.bashrc
+[[ $(grep -c "kotlin-native-prebuilt-linux-x86_64-2.5.0" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/kotlin-native-prebuilt-linux-x86_64-2.5.0/bin" >> $HOME/.bashrc
 [[ $(grep -c "kotlinc" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/kotlinc/bin" >> $HOME/.bashrc
-[[ $(grep -c "gradle-9.0.0" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/gradle-9.0.0/bin" >> $HOME/.bashrc
+[[ $(grep -c "gradle-9.9.4" $HOME/.bashrc) -lt 1 ]] && echo "export PATH=\$PATH:\$HOME/.local/gradle-9.9.4/bin" >> $HOME/.bashrc
 
 # Ensure Android SDK directory structure exists
 mkdir -p $HOME/.android/licenses
@@ -150,7 +193,7 @@ echo "sdk.dir=$HOME/.android" > local.properties
 if [[ -x "$HOME/.android/cmdline-tools/latest/bin/sdkmanager" ]]; then
     echo "Installing Android SDK packages..."
     # Install SDK components
-    yes | $HOME/.android/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.android "platform-tools" "platforms;android-36" "build-tools;34.0.0"
+    yes | $HOME/.android/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.android "platform-tools" "platforms;android-36" "build-tools;36.0.0"
     # Accept all licenses
     yes | $HOME/.android/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.android --licenses
     echo "Android SDK setup complete."
@@ -181,11 +224,21 @@ export APPLICATION_VERSION_CODE=${timestamp:0:-1}
 export APPLICATION_VERSION_NAME=$(grep -m1 "^version = " ../Cargo.toml | cut -d' ' -f3 | tr -d '"')
 
 export RUSTFLAGS="-Zlocation-detail=none -Zfmt-debug=none"
+# NDK r26+ requires versioned target triples in sys/cdefs.h; bindgen doesn't add them automatically
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=aarch64-linux-android24"
+export BINDGEN_EXTRA_CLANG_ARGS_armv7_linux_androideabi="--target=armv7a-linux-androideabi24"
+export BINDGEN_EXTRA_CLANG_ARGS_i686_linux_android="--target=i686-linux-android24"
+export BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android="--target=x86_64-linux-android24"
 # Build arm64-v8a first to prioritize 64-bit on compatible devices
 cargo ndk -t arm64-v8a -o app/src/main/jniLibs/ build --release --lib || {
     echo "Error: cargo ndk build failed for arm64-v8a"
     exit 1
 }
+
+# Copy libc++_shared.so from NDK to jniLibs for DuckDB C++ support
+echo "Copying libc++_shared.so from NDK..."
+cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
+   app/src/main/jniLibs/arm64-v8a/ || echo "Warning: Failed to copy libc++_shared.so for arm64-v8a"
 
 # Run additional targets only in GitHub Actions workflow
 if [[ -n "${GITHUB_ACTIONS}" ]] || [[ -n "${CI}" ]]; then
@@ -204,7 +257,14 @@ if [[ -n "${GITHUB_ACTIONS}" ]] || [[ -n "${CI}" ]]; then
     }
 fi
 
-if [[ ! -f "./app/keystore.properties" && ! -f "./app/release.keystore" && -n ${KEYSTORE_BASE64} ]]; then
+if [[ $BUILD_AAB -eq 1 ]]; then
+    echo "Setting up keystore for AAB signing..."
+    cp "$KEYSTORE_SRC" ./app/release.keystore
+    echo "storePassword=${STORE_PASSWORD_ARG}" > ./app/keystore.properties
+    echo "keyPassword=${KEY_PASSWORD_ARG}" >> ./app/keystore.properties
+    echo "keyAlias=${KEY_ALIAS_ARG}" >> ./app/keystore.properties
+    echo "storeFile=release.keystore" >> ./app/keystore.properties
+elif [[ ! -f "./app/keystore.properties" && ! -f "./app/release.keystore" && -n ${KEYSTORE_BASE64} ]]; then
     echo "storePassword=${STORE_PASSWORD}" > ./app/keystore.properties
     echo "keyPassword=${KEY_PASSWORD}" >> ./app/keystore.properties
     echo "keyAlias=${KEY_ALIAS}" >> ./app/keystore.properties
@@ -213,16 +273,13 @@ if [[ ! -f "./app/keystore.properties" && ! -f "./app/release.keystore" && -n ${
     echo "${STORE_PASSWORD}" | keytool -list -v -keystore ./app/release.keystore
 fi
 
-# Clean build cache to ensure Java sources are recompiled
-echo "Cleaning Gradle build cache..."
-rm -rf app/build app/.cxx .gradle build
-gradle clean
-
 # generate keystore.properties file
-ANDROID_SPLIT_BUILD=1 gradle build
-# ANDROID_SPLIT_BUILD=1 gradle bundleDebug
-if [[ -n "${GITHUB_ACTIONS}" ]] || [[ -n "${CI}" ]]; then
-    ANDROID_SPLIT_BUILD=1 gradle bundleRelease
+# Disable C2 compiler to avoid SIGILL in QEMU/Alpine
+export JAVA_OPTS="-XX:TieredStopAtLevel=1 -Xmx2g"
+ANDROID_SPLIT_BUILD=1 ./gradlew build
+# ANDROID_SPLIT_BUILD=1 ./gradlew bundleDebug
+if [[ $BUILD_AAB -eq 1 ]] || [[ -n "${GITHUB_ACTIONS}" ]] || [[ -n "${CI}" ]]; then
+    ANDROID_SPLIT_BUILD=1 ./gradlew bundleRelease
 fi
 
 # adb commands
