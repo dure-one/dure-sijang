@@ -25,10 +25,15 @@ eframe = { version = "0.33", default-features = false, features = ["default_font
 egui_extras = { version = "0.33", default-features = false, features = ["image", "all_loaders"] }
 egui-material3 = { git = "https://github.com/nikescar/egui-material3", branch = "0.33", default-features = false }
 
+[patch."https://github.com/nikescar/egui_webview"]
+egui_webview = { path = "/home/wj/work/egui_webview" }
+
 [patch.crates-io]
 resvg = { git = "https://github.com/nikescar/resvg" }
 usvg = { git = "https://github.com/nikescar/resvg" }
 android-activity = { git = "https://github.com/nikescar/android-activity.git" }
+# Suppress GLXBadWindow panic in xinput2_unfocused when webview destroys its GLX window
+winit = { path = "patches/winit" }
 
 [profile.release]
 lto = true # "fat"
