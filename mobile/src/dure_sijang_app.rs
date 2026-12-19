@@ -479,13 +479,6 @@ impl DureSijangApp {
         }
         // === main content area end
 
-        // === logs area start
-        if self.settings.show_logs {
-            // Add vertical spacer to push logs to bottom
-            self.render_logs(ui);
-        }
-        // === logs area end
-
         // Handle save and theme changes from settings sidebar
         if self.side_settings.save_clicked {
             self.side_settings.save_clicked = false; // Reset flag to prevent repeated saves
@@ -740,6 +733,49 @@ impl eframe::App for DureSijangApp {
                     }
                 }
             }
+        }
+
+        // Show docked bottom panel BEFORE CentralPanel
+        if self.settings.show_logs {
+            egui::TopBottomPanel::bottom("docked_bottom_panel")
+                .resizable(true)
+                .default_height(200.0)
+                .min_height(100.0)
+                .max_height(400.0)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(tr!("logs")).strong().size(16.0));
+                        ui.label(format!("(Log Level: {})", self.settings.log_level));
+                    });
+                    ui.separator();
+
+                    egui::ScrollArea::vertical()
+                        .id_salt("logs_scroll")
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            let log_text = if let Ok(buffer) = get_log_buffer().lock() {
+                                buffer
+                                    .lines()
+                                    .map(|line| Self::parse_rfc5424_for_display(line))
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            } else {
+                                String::from("Unable to access logs")
+                            };
+
+                            if log_text.is_empty() {
+                                ui.label(egui::RichText::new("No logs yet...").italics());
+                            } else {
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut log_text.as_str())
+                                        .desired_width(f32::INFINITY)
+                                        .font(egui::TextStyle::Monospace)
+                                        .interactive(false)
+                                        .desired_rows(10),
+                                );
+                            }
+                        });
+                });
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
