@@ -262,6 +262,11 @@ impl Default for DureSijangApp {
             last_tab_switch_time: None,
             tab_switch_debounce_ms: 300, // 300ms debounce
             tab_switch_in_progress: false,
+
+            bench_frames_remaining: None,
+            bench_gtk_us: Vec::new(),
+            bench_ui_us: Vec::new(),
+            bench_total_us: Vec::new(),
         };
 
         // Apply persisted theme preferences
@@ -443,8 +448,13 @@ impl DureSijangApp {
             is_desktop
         );
 
-        // Apply theme at the start of UI rendering
-        apply_theme(ui.ctx(), Some(Self::detect_os_theme));
+        // Apply theme: only on first frame and every ~60 frames (~1 s at 60fps).
+        // Calling every frame runs dark_light::detect() + ctx.set_visuals() 60×/s
+        // which creates allocation pressure and mutex contention for no benefit.
+        let pass = ui.ctx().cumulative_pass_nr();
+        if pass == 0 || pass % 60 == 0 {
+            apply_theme(ui.ctx(), Some(Self::detect_os_theme));
+        }
 
         // Apply saved text style
         self.apply_saved_text_style(ui.ctx());
@@ -658,7 +668,13 @@ impl eframe::App for DureSijangApp {
             self.first_update_done
         );
 
-        // Process GTK events for webview (Linux/OpenBSD)
+        let bench_total_start = self.bench_frames_remaining.map(|_| std::time::Instant::now());
+        let bench_gtk_start = bench_total_start.map(|_| std::time::Instant::now());
+
+        // Process GTK events for webview (Linux/OpenBSD).
+        // Cap iterations: WebKit reschedules idle callbacks on every drain step, so
+        // `events_pending()` is permanently true while a WebView is running.
+        // Without a cap this becomes an infinite spin loop consuming 100% CPU.
         #[cfg(any(
             target_os = "linux",
             target_os = "dragonfly",
@@ -667,13 +683,22 @@ impl eframe::App for DureSijangApp {
             target_os = "openbsd"
         ))]
         {
+            // ponytail: 8ms budget — WebKit reschedules idle callbacks indefinitely, so
+            // count-based caps under-budget on slow callbacks and over-budget on fast ones.
+            let gtk_deadline =
+                std::time::Instant::now() + std::time::Duration::from_millis(8);
             while gtk::events_pending() {
                 gtk::main_iteration_do(false);
+                if std::time::Instant::now() >= gtk_deadline {
+                    break;
+                }
             }
         }
 
-        // Request continuous repainting for responsive webview
-        ctx.request_repaint();
+        let bench_gtk_us = bench_gtk_start.map(|s| s.elapsed().as_micros() as u64);
+
+        // Poll GTK/webview at ~60fps; request_repaint() with no delay spins at 100% CPU
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
 
         // On first update - initialize webview and perform startup tasks
         if !self.first_update_done {
@@ -778,6 +803,7 @@ impl eframe::App for DureSijangApp {
                 });
         }
 
+        let bench_ui_start = bench_total_start.map(|_| std::time::Instant::now());
         egui::CentralPanel::default().show(ctx, |ui| {
             #[cfg(target_os = "android")]
             {
@@ -791,15 +817,89 @@ impl eframe::App for DureSijangApp {
             }
             self.ui_internal(ui, frame);
         });
+        let bench_ui_us = bench_ui_start.map(|s| s.elapsed().as_micros() as u64);
 
         // End webview frame (desktop-only)
         #[cfg(not(target_os = "android"))]
         egui_webview::webview_end_frame(ctx);
+
+        if let (Some(total_start), Some(gtk_us), Some(ui_us)) =
+            (bench_total_start, bench_gtk_us, bench_ui_us)
+        {
+            self.bench_total_us.push(total_start.elapsed().as_micros() as u64);
+            self.bench_gtk_us.push(gtk_us);
+            self.bench_ui_us.push(ui_us);
+            let done = if let Some(ref mut n) = self.bench_frames_remaining {
+                *n = n.saturating_sub(1);
+                *n == 0
+            } else {
+                false
+            };
+            if done {
+                self.bench_frames_remaining = None;
+                self.print_bench_report();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+}
+
+// ===== Bench Profiling =====
+impl DureSijangApp {
+    fn print_bench_report(&self) {
+        fn percentile(sorted: &[u64], p: f64) -> u64 {
+            if sorted.is_empty() {
+                return 0;
+            }
+            let idx = ((sorted.len() as f64 * p / 100.0) as usize).min(sorted.len() - 1);
+            sorted[idx]
+        }
+        fn print_row(label: &str, data: &[u64]) {
+            let mut sorted = data.to_vec();
+            sorted.sort_unstable();
+            let avg = if sorted.is_empty() {
+                0
+            } else {
+                sorted.iter().sum::<u64>() / sorted.len() as u64
+            };
+            println!(
+                "{:<14} | {:>7} | {:>7} | {:>7} | {:>7} | {:>7} | {:>7}",
+                label,
+                sorted.first().copied().unwrap_or(0),
+                percentile(&sorted, 50.0),
+                percentile(&sorted, 95.0),
+                percentile(&sorted, 99.0),
+                sorted.last().copied().unwrap_or(0),
+                avg,
+            );
+        }
+        println!("\n=== BENCH REPORT ({} frames) ===\n", self.bench_total_us.len());
+        println!(
+            "{:<14} | {:>7} | {:>7} | {:>7} | {:>7} | {:>7} | {:>7}",
+            "section", "min_us", "p50_us", "p95_us", "p99_us", "max_us", "avg_us"
+        );
+        println!("{:-<86}", "");
+        print_row("gtk_loop", &self.bench_gtk_us);
+        print_row("ui_internal", &self.bench_ui_us);
+        print_row("total_frame", &self.bench_total_us);
+        println!();
     }
 }
 
 // ===== WebView Management Methods (Desktop) =====
 impl DureSijangApp {
+    /// Navigate a webview to about:blank before dropping it.
+    ///
+    /// egui_webview has a strong Arc reference cycle in its page-load handler closure
+    /// that prevents the underlying wry::WebView from being freed when EguiWebView is
+    /// dropped. The leaked WebView keeps its JS engine, timers, and network connections
+    /// running, adding GLib idle callbacks every frame and growing CPU over time.
+    /// Loading about:blank kills the JS context and cancels all network activity so
+    /// the leaked shell consumes ~0 CPU.
+    #[cfg(not(target_os = "android"))]
+    fn blank_before_drop(view: &egui_webview::EguiWebView) {
+        let _ = view.view.load_url("about:blank");
+    }
     /// Navigate webview back (desktop-only)
     #[cfg(not(target_os = "android"))]
     pub fn navigate_back(&mut self, idx: usize) -> anyhow::Result<()> {
@@ -851,7 +951,9 @@ impl DureSijangApp {
                 tab_id,
                 self.webview_widgets.len()
             );
-            self.webview_widgets.remove(&tab_id);
+            if let Some(view) = self.webview_widgets.remove(&tab_id) {
+                Self::blank_before_drop(&view);
+            }
             self.webview_last_access.remove(&tab_id);
         }
     }
@@ -968,9 +1070,10 @@ impl DureSijangApp {
         // Remove webview widget and last access tracking (desktop-only)
         #[cfg(not(target_os = "android"))]
         {
-            if let Some(_view) = self.webview_widgets.remove(&tab_id) {
+            if let Some(view) = self.webview_widgets.remove(&tab_id) {
+                Self::blank_before_drop(&view);
                 self.webview_last_access.remove(&tab_id);
-                log::info!("Destroyed webview for tab {:?}", tab_id);
+                log::info!("Blanked and destroyed webview for tab {:?}", tab_id);
             }
         }
 
@@ -989,9 +1092,12 @@ impl DureSijangApp {
         #[cfg(not(target_os = "android"))]
         if self.browser_state.tabs.is_empty() {
             let count = self.webview_widgets.len();
+            for view in self.webview_widgets.values() {
+                Self::blank_before_drop(view);
+            }
             self.webview_widgets.clear();
             self.webview_last_access.clear();
-            log::info!("Last tab closed - cleared all {} cached webviews", count);
+            log::info!("Last tab closed - blanked and cleared all {} cached webviews", count);
         }
 
         // Calculate new active tab if we closed the active one
@@ -1497,27 +1603,10 @@ impl DureSijangApp {
                                 }
                             }
 
-                            // Desktop: Destroy old webview (native windows can't be hidden)
-                            #[cfg(not(target_os = "android"))]
-                            {
-                                // Destroy previous active webview if different tab
-                                if let Some(prev_idx) = self.browser_state.active_tab_index {
-                                    if prev_idx != idx && prev_idx < self.browser_state.tabs.len() {
-                                        let prev_tab_id = self.browser_state.tabs[prev_idx].id;
-                                        if self.webview_widgets.remove(&prev_tab_id).is_some() {
-                                            self.webview_last_access.remove(&prev_tab_id);
-                                            log::info!(
-                                                "Destroyed webview for tab {} on switch",
-                                                prev_idx
-                                            );
-                                        }
-                                    }
-                                }
-                                log::info!(
-                                    "Switched to tab {} (webview will be created on-demand)",
-                                    idx
-                                );
-                            }
+                            // Desktop: keep all cached webviews alive; inactive ones get
+                            // bounds set to 0×0 each frame by the render loop (tabbrowser pattern).
+                            // Destroying on switch caused a GTK show/hide race with the new upstream.
+                            log::info!("Switched to tab {}", idx);
 
                             self.browser_state.active_tab_index = Some(idx);
                             // Use the clicked tab's URL, not the iterator's current tab
@@ -1758,16 +1847,17 @@ impl DureSijangApp {
                     });
                 });
             } else {
-                // Browser content area - single active webview (desktop-only, mirrors Android pattern)
+                // Browser content area (desktop-only): render ALL cached webviews each frame.
+                // Active tab gets full size; inactive tabs get Vec2::ZERO (bounds=0×0 → hidden).
+                // Matches tabbrowser.rs pattern — avoids GTK set_visible race on tab switch.
                 #[cfg(not(target_os = "android"))]
                 {
                     if let Some(active_idx) = self.browser_state.active_tab_index {
                         let active_tab_id = self.browser_state.tabs[active_idx].id;
                         let active_tab_url = self.browser_state.tabs[active_idx].url_bar.clone();
 
-                        // Create webview if doesn't exist for active tab
+                        // Create webview on-demand for the active tab if not cached
                         if !self.webview_widgets.contains_key(&active_tab_id) {
-                            // Check cache size and evict LRU if needed
                             if self.webview_widgets.len() >= MAX_CACHED_WEBVIEWS {
                                 self.evict_lru_webview();
                             }
@@ -1787,43 +1877,40 @@ impl DureSijangApp {
                             );
                         }
 
-                        // Update last access time for active webview
-                        self.webview_last_access
-                            .insert(active_tab_id, std::time::SystemTime::now());
-
-                        // Render ONLY active webview with size adjusted for log panel
-                        // Inactive webviews are not rendered (hidden by not calling ui())
-                        if let Some(view) = self.webview_widgets.get_mut(&active_tab_id) {
-                            let mut size = ui.available_size();
-
-                            // Reserve space for log panel when enabled (200px total: label + 150px scroll area + padding)
+                        let active_size = {
+                            let mut s = ui.available_size();
                             if self.settings.show_logs {
-                                size.y = (size.y - 200.0).max(0.0);
+                                s.y = (s.y - 200.0).max(0.0);
                             }
+                            s
+                        };
 
-                            log::trace!(
-                                "Rendering webview for tab {} (id={:?}), size={:?}, show_logs={}",
-                                active_idx,
-                                active_tab_id,
-                                size,
-                                self.settings.show_logs
-                            );
+                        // Collect IDs before iterating to avoid borrow conflict with update_tab_url
+                        let tab_ids: Vec<(egui::Id, bool)> = self
+                            .webview_widgets
+                            .keys()
+                            .map(|id| (*id, *id == active_tab_id))
+                            .collect();
 
-                            ui.push_id(active_tab_id, |ui| {
-                                let response = view.ui(ui, size);
-
-                                // Handle navigation events
-                                for event in response.events {
-                                    if let egui_webview::WebViewEvent::Loaded(new_url) = event {
-                                        self.browser_state.update_tab_url(
-                                            active_idx,
-                                            &new_url,
-                                            Some(&new_url),
-                                        );
-                                        log::info!("Tab {} navigated to {}", active_idx, new_url);
+                        let mut loaded_url: Option<String> = None;
+                        for (tab_id, is_active) in tab_ids {
+                            let size = if is_active { active_size } else { egui::Vec2::ZERO };
+                            if let Some(view) = self.webview_widgets.get_mut(&tab_id) {
+                                let events =
+                                    ui.push_id(tab_id, |ui| view.ui(ui, size)).inner.events;
+                                if is_active {
+                                    for event in events {
+                                        if let egui_webview::WebViewEvent::Loaded(new_url) = event {
+                                            loaded_url = Some(new_url);
+                                        }
                                     }
                                 }
-                            });
+                            }
+                        }
+                        if let Some(new_url) = loaded_url {
+                            self.browser_state
+                                .update_tab_url(active_idx, &new_url, Some(&new_url));
+                            log::info!("Tab {} navigated to {}", active_idx, new_url);
                         }
                     }
                 }

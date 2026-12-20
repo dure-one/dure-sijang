@@ -253,12 +253,27 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    let bench_frames: Option<u32> = {
+        let mut n = None;
+        let mut it = args.iter().peekable();
+        while let Some(arg) = it.next() {
+            if arg == "--bench-frames" {
+                if let Some(val) = it.peek() {
+                    n = val.parse::<u32>().ok();
+                }
+            }
+        }
+        n
+    };
+
     let result = eframe::run_native(
         "Dure-Sijang",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             dure_sijang_app::init_egui(&cc.egui_ctx);
-            Ok(Box::new(DureSijangApp::new(cc)))
+            let mut app = Box::new(DureSijangApp::new(cc));
+            app.bench_frames_remaining = bench_frames;
+            Ok(app)
         }),
     );
 
