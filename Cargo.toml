@@ -29,6 +29,9 @@ egui-material3 = { git = "https://github.com/nikescar/egui-material3", branch = 
 resvg = { git = "https://github.com/nikescar/resvg" }
 usvg = { git = "https://github.com/nikescar/resvg" }
 android-activity = { git = "https://github.com/nikescar/android-activity.git" }
+# Suppress GLXBadWindow panic in xinput2_unfocused when webview destroys its GLX window.
+# Run scripts/apply_patches.sh once before building to populate target/patch/.
+winit = { path = "target/patch/winit-0.30.13" }
 
 [profile.release]
 lto = true # "fat"

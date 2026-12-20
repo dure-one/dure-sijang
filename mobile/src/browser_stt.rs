@@ -209,7 +209,7 @@ impl BrowserState {
     }
 
     pub fn is_bookmarked(&self, url: &str) -> bool {
-        crate::db_browser::bookmark_exists(url).unwrap_or(false)
+        self.bookmarks.iter().any(|b| b.url == url)
     }
 
     /// Force webview resize by toggling sidebar state over two frames

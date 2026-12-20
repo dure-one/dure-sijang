@@ -163,4 +163,10 @@ pub struct DureSijangApp {
     pub last_tab_switch_time: Option<std::time::Instant>,
     pub tab_switch_debounce_ms: u64,
     pub tab_switch_in_progress: bool,
+
+    // Frame timing for --bench-frames mode (None = normal mode)
+    pub bench_frames_remaining: Option<u32>,
+    pub bench_gtk_us: Vec<u64>,
+    pub bench_ui_us: Vec<u64>,
+    pub bench_total_us: Vec<u64>,
 }

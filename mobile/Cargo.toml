@@ -137,7 +137,7 @@ trash = "5.2"
 wry = "0.56"
 http = "1"
 raw-window-handle = "0.6"
-egui_webview = { git = "https://github.com/nikescar/egui_webview", branch = "fix/nativeactivity-webview-launch" }
+egui_webview = { git = "https://github.com/nikescar/egui_webview", branch = "main" }
 
 # Wasm specific dependencies
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
