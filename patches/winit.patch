@@ -1,0 +1,13 @@
+--- a/src/platform_impl/linux/x11/event_processor.rs	Mon Jul 24 10:21:28 2006
++++ b/src/platform_impl/linux/x11/event_processor.rs	Sun Dec 20 04:14:47 2026
+@@ -1321,7 +1321,9 @@
+         }
+ 
+         if let Some(ime) = wt.ime.as_ref() {
+-            ime.borrow_mut().unfocus(xev.event).expect("Failed to unfocus input context");
++            // GLXBadWindow (169) can occur when an embedded webview is destroyed
++            // while it still has focus — this is non-fatal, ignore the error
++            let _ = ime.borrow_mut().unfocus(xev.event);
+         }
+ 
+         if self.active_window.take() == Some(window) {
