@@ -258,6 +258,10 @@ impl Default for DureSijangApp {
             // Browser state (MVVM)
             browser_state: crate::browser_stt::BrowserState::load_from_db(),
 
+            // Main tab navigation
+            active_main_tab: crate::dure_sijang_app_stt::MainTab::DureOne,
+            tab_dure_one: crate::tab_dure_one::DureOneTab::default(),
+
             // Tab switch debouncing and synchronization
             last_tab_switch_time: None,
             tab_switch_debounce_ms: 300, // 300ms debounce
@@ -512,8 +516,69 @@ impl DureSijangApp {
 
     fn render_desktop_tabs(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         log::trace!("render_desktop_tabs called");
-        // Browser UI replaces legacy Dure-Sijang tabs
-        self.render_browser_ui(ui, frame);
+        self.render_main_window(ui, frame);
+    }
+
+    fn render_main_window(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        use crate::dure_sijang_app_stt::MainTab;
+        use egui_material3::tabs_primary;
+
+        // Profile bar
+        ui.horizontal(|ui| {
+            if ui
+                .add(egui_material3::MaterialButton::filled("프로필 선택"))
+                .clicked()
+            {
+                // TODO: open profile selector dialog
+            }
+            if ui
+                .add(egui_material3::MaterialButton::text("프로필 만들기"))
+                .clicked()
+            {
+                // TODO: open create profile dialog
+            }
+        });
+
+        // Main tab bar
+        let mut tab_idx = self.active_main_tab.index();
+        let tabs = tabs_primary(&mut tab_idx)
+            .id_salt("main_tabs")
+            .tab(MainTab::DureOne.label())
+            .tab(MainTab::Mycart.label())
+            .tab(MainTab::Favorites.label())
+            .tab(MainTab::Orders.label())
+            .tab(MainTab::Settings.label());
+        ui.add(tabs);
+        self.active_main_tab = MainTab::from_index(tab_idx);
+
+        ui.separator();
+
+        // Content area
+        match self.active_main_tab {
+            MainTab::DureOne => {
+                self.tab_dure_one.show(ui);
+            }
+            MainTab::Mycart => {
+                self.render_browser_ui(ui, frame);
+            }
+            MainTab::Favorites => {
+                ui.centered_and_justified(|ui| {
+                    ui.label("즐겨찾기 — 준비 중");
+                });
+            }
+            MainTab::Orders => {
+                ui.centered_and_justified(|ui| {
+                    ui.label("주문 내역 — 준비 중");
+                });
+            }
+            MainTab::Settings => {
+                self.render_settings_tab(ui);
+            }
+        }
+    }
+
+    fn render_settings_tab(&mut self, ui: &mut egui::Ui) {
+        self.side_settings.render_ui(ui, &mut self.settings);
     }
 
     /// Parse RFC5424 log line to extract readable format

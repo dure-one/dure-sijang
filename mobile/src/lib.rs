@@ -20,8 +20,10 @@ pub mod side_settings_stt;
 pub mod db;
 pub mod db_browser;
 
+mod api_dure_directory;
 mod models;
 mod schema;
+mod tab_dure_one;
 
 pub mod log_capture;
 

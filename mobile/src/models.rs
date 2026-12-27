@@ -3,6 +3,7 @@ use diesel::prelude::*;
 use serde::Serialize;
 
 pub mod browser;
+pub mod directory;
 
 #[allow(dead_code)]
 #[derive(Queryable, Selectable, Serialize)]

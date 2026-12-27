@@ -6,6 +6,45 @@ use egui_material3::menu::{Corner, FocusState, Positioning};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// Top-level navigation tabs for the main window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MainTab {
+    #[default]
+    DureOne,
+    Mycart,
+    Favorites,
+    Orders,
+    Settings,
+}
+
+impl MainTab {
+    pub const ALL: &'static [MainTab] = &[
+        MainTab::DureOne,
+        MainTab::Mycart,
+        MainTab::Favorites,
+        MainTab::Orders,
+        MainTab::Settings,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MainTab::DureOne => "Dure.one",
+            MainTab::Mycart => "Mycart",
+            MainTab::Favorites => "즐겨찾기",
+            MainTab::Orders => "주문",
+            MainTab::Settings => "설정",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|t| *t == self).unwrap_or(0)
+    }
+
+    pub fn from_index(i: usize) -> Self {
+        Self::ALL.get(i).copied().unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct LogSettings {
     pub show_logs: bool,
@@ -158,6 +197,10 @@ pub struct DureSijangApp {
 
     // Browser state (MVVM)
     pub browser_state: crate::browser_stt::BrowserState,
+
+    // Main tab navigation
+    pub active_main_tab: MainTab,
+    pub tab_dure_one: crate::tab_dure_one::DureOneTab,
 
     // Tab switch debouncing and synchronization
     pub last_tab_switch_time: Option<std::time::Instant>,
