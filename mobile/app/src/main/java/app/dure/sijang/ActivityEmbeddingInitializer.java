@@ -16,7 +16,6 @@ public class ActivityEmbeddingInitializer {
         try {
             Log.i(TAG, "Initializing Activity Embedding with programmatic split rule");
 
-            // Reinstall the divider-aware rule after the XML metadata has been processed.
             DureSijangApplication.updateSplitRatio(0.1f);
 
             initialized = true;

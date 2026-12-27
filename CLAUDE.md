@@ -390,7 +390,7 @@ Edit `mobile/assets/languages/fluent/{en-US,ko-KR}.ftl` using Fluent syntax.
 
 **Requirements**:
 - Minimum Android SDK: API 31 (Android 12L)
-- Dependency: `androidx.window:window:1.2.0`
+- Dependency: `androidx.window:window:1.3.0`
 - Pattern: Single active WebView (destroy old, create new on tab switch)
 
 **Documentation**: See `mobile/docs/ANDROID_BROWSER.md` for complete architecture, user flows, error handling, and troubleshooting

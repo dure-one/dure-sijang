@@ -3,15 +3,11 @@ package app.dure.sijang;
 import android.app.Application;
 import android.content.ComponentName;
 import android.util.Log;
-import androidx.core.content.ContextCompat;
-import androidx.window.WindowSdkExtensions;
-import androidx.window.embedding.DividerAttributes;
 import androidx.window.embedding.RuleController;
 import androidx.window.embedding.SplitAttributes;
 import androidx.window.embedding.SplitPairRule;
 import androidx.window.embedding.SplitPairFilter;
 import androidx.window.embedding.SplitRule;
-import java.util.Collections;
 import java.util.HashSet;
 
 public class DureSijangApplication extends Application {
@@ -26,7 +22,6 @@ public class DureSijangApplication extends Application {
         Log.i(TAG, "Application onCreate - Initializing Activity Embedding with expandable panes");
 
         try {
-            // Initialize Activity Embedding at app startup with draggable divider support
             RuleController ruleController = RuleController.getInstance(this);
             ruleController.setRules(createSplitRules(0.3f));
 
@@ -51,29 +46,12 @@ public class DureSijangApplication extends Application {
         }
     }
 
-    /**
-     * Create split rules with expandable pane (draggable divider) support
-     */
     private static HashSet<SplitRule> createSplitRules(float splitRatio) {
         HashSet<SplitRule> rules = new HashSet<>();
 
-        // Build SplitAttributes with expandable pane support
         SplitAttributes.Builder splitAttributesBuilder = new SplitAttributes.Builder()
             .setSplitType(SplitAttributes.SplitType.ratio(splitRatio))
             .setLayoutDirection(SplitAttributes.LayoutDirection.TOP_TO_BOTTOM);
-
-        // Check if WindowManager Extensions 6+ is available for draggable divider
-        int extensionsVersion = WindowSdkExtensions.getInstance().getExtensionVersion();
-        if (extensionsVersion >= 6) {
-            Log.i(TAG, "WindowManager Extensions " + extensionsVersion + " - enabling draggable divider");
-
-            // Add draggable divider attributes
-            splitAttributesBuilder.setDividerAttributes(
-                createDividerAttributes(extensionsVersion)
-            );
-        } else {
-            Log.i(TAG, "WindowManager Extensions " + extensionsVersion + " - draggable divider requires version 6+ (Android 15+)");
-        }
 
         SplitAttributes splitAttributes = splitAttributesBuilder.build();
 
@@ -85,7 +63,6 @@ public class DureSijangApplication extends Application {
             null
         ));
 
-        // Build SplitPairRule with expandable pane support
         SplitPairRule splitPairRule = new SplitPairRule.Builder(filters)
             .setDefaultSplitAttributes(splitAttributes)
             .setMinWidthDp(0)
@@ -102,15 +79,5 @@ public class DureSijangApplication extends Application {
         return rules;
     }
 
-    private static DividerAttributes.DraggableDividerAttributes createDividerAttributes(
-            int extensionsVersion) {
-        DividerAttributes.DraggableDividerAttributes.Builder dividerBuilder =
-            new DividerAttributes.DraggableDividerAttributes.Builder()
-                .setColor(ContextCompat.getColor(instance, R.color.divider_color))
-                .setWidthDp(4)
-                .setDragRange(
-                    new DividerAttributes.DragRange.SplitRatioDragRange(0.1f, 0.99f));
 
-        return dividerBuilder.build();
-    }
 }
