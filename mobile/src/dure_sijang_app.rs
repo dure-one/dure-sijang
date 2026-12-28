@@ -266,7 +266,7 @@ impl Default for DureSijangApp {
 
             // Main tab navigation
             active_main_tab: crate::dure_sijang_app_stt::MainTab::DureOne,
-            tab_dure_one: crate::tab_dure_one::DureOneTab::default(),
+            tab_dure_one: crate::tab_dure_one::DureOneTab::new(&egui::Context::default()),
 
             // Tab switch debouncing and synchronization
             last_tab_switch_time: None,
@@ -301,6 +301,9 @@ impl DureSijangApp {
     /// This captures the window handle for webview creation.
     pub fn new(cc: &eframe::CreationContext) -> Self {
         let mut app = Self::default();
+
+        // Replace placeholder DureOneTab with one bound to the real egui context
+        app.tab_dure_one = crate::tab_dure_one::DureOneTab::new(&cc.egui_ctx);
 
         // Initialize browser with default tabs
         app.initialize_browser();

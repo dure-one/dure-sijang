@@ -22,6 +22,7 @@ pub mod db_browser;
 
 mod api_dure_directory;
 mod models;
+pub mod viewmodel;
 mod schema;
 mod tab_dure_one;
 
