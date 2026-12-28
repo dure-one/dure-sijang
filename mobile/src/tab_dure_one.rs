@@ -38,6 +38,7 @@ pub struct DureOneTab {
     pub current_address: String,
     pub nearby_postcodes: Vec<NearbyPostcode>,
     pub last_computed_postcode: String,
+    pub search_radius_km: f64,
 }
 
 impl DureOneTab {
@@ -54,6 +55,7 @@ impl DureOneTab {
             current_address: String::new(),
             nearby_postcodes: Vec::new(),
             last_computed_postcode: String::new(),
+            search_radius_km: 3.0,
         }
     }
 
@@ -265,6 +267,7 @@ impl DureOneTab {
                         self.current_postcode = zip;
                         self.current_address = road;
                         self.nearby_postcodes.clear();
+                        self.search_radius_km = 3.0;
                         self.picker_open = false;
                     }
 
@@ -318,7 +321,10 @@ impl DureOneTab {
         if self.nearby_postcodes.is_empty() && !self.directory_vm.postcode_business.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(32.0);
-                ui.label("선택한 주소 반경 3km 내 사업체 지역이 없습니다.");
+                ui.label(format!(
+                    "반경 {}km 내 사업체 지역이 없습니다.",
+                    self.search_radius_km as u32
+                ));
             });
             return;
         }
@@ -357,6 +363,13 @@ impl DureOneTab {
                     });
                 }
             });
+
+        let expand_label =
+            format!("더 넓게 보기 ({}km → {}km)", self.search_radius_km as u32, self.search_radius_km as u32 + 3);
+        if ui.button(expand_label).clicked() {
+            self.search_radius_km += 3.0;
+            self.recompute_nearby();
+        }
     }
 
     fn recompute_nearby(&mut self) {
@@ -364,32 +377,40 @@ impl DureOneTab {
             Some(e) => (e.lat, e.lng),
             None => return,
         };
-        let mut nearby: Vec<NearbyPostcode> = self
-            .directory_vm
-            .postcode_business
-            .iter()
-            .filter_map(|(postcode, entry)| {
-                let d = haversine_km(origin.0, origin.1, entry.lat, entry.lng);
-                if d <= 3.0 {
-                    Some(NearbyPostcode {
-                        postcode: postcode.clone(),
-                        distance_km: d,
-                        business_count: entry.business_count,
-                        lat: entry.lat,
-                        lng: entry.lng,
-                    })
-                } else {
-                    None
-                }
-            })
-            .collect();
-        nearby.sort_by(|a, b| {
-            a.distance_km
-                .partial_cmp(&b.distance_km)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        nearby.truncate(50);
-        self.nearby_postcodes = nearby;
+        // Auto-expand radius in +3km steps until we find at least one result (max 30km).
+        loop {
+            let radius = self.search_radius_km;
+            let mut nearby: Vec<NearbyPostcode> = self
+                .directory_vm
+                .postcode_business
+                .iter()
+                .filter_map(|(postcode, entry)| {
+                    let d = haversine_km(origin.0, origin.1, entry.lat, entry.lng);
+                    if d <= radius {
+                        Some(NearbyPostcode {
+                            postcode: postcode.clone(),
+                            distance_km: d,
+                            business_count: entry.business_count,
+                            lat: entry.lat,
+                            lng: entry.lng,
+                        })
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            nearby.sort_by(|a, b| {
+                a.distance_km
+                    .partial_cmp(&b.distance_km)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            nearby.truncate(50);
+            if !nearby.is_empty() || radius >= 30.0 {
+                self.nearby_postcodes = nearby;
+                break;
+            }
+            self.search_radius_km += 3.0;
+        }
         self.last_computed_postcode = self.current_postcode.clone();
     }
 }
