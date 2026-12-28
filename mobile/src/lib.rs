@@ -25,6 +25,13 @@ mod models;
 mod schema;
 mod tab_dure_one;
 
+pub mod kdbx;
+pub mod profile;
+pub mod calc_profile;
+mod dlg_profile_create;
+mod dlg_profile_delete;
+mod dlg_profile_password_check;
+
 pub mod log_capture;
 
 // Export modules for external use

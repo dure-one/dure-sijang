@@ -258,6 +258,12 @@ impl Default for DureSijangApp {
             // Browser state (MVVM)
             browser_state: crate::browser_stt::BrowserState::load_from_db(),
 
+            // Profile system
+            current_profile: None,
+            dlg_profile_create: Default::default(),
+            dlg_profile_delete: Default::default(),
+            dlg_profile_password_check: Default::default(),
+
             // Main tab navigation
             active_main_tab: crate::dure_sijang_app_stt::MainTab::DureOne,
             tab_dure_one: crate::tab_dure_one::DureOneTab::default(),
@@ -524,20 +530,71 @@ impl DureSijangApp {
         use egui_material3::tabs_primary;
 
         // Profile bar
-        ui.horizontal(|ui| {
-            if ui
-                .add(egui_material3::MaterialButton::filled("프로필 선택"))
-                .clicked()
-            {
-                // TODO: open profile selector dialog
-            }
-            if ui
-                .add(egui_material3::MaterialButton::text("프로필 만들기"))
-                .clicked()
-            {
-                // TODO: open create profile dialog
-            }
-        });
+        egui::ScrollArea::horizontal()
+            .id_salt("top_profile_scroll_area")
+            .auto_shrink([false, true])
+            .max_height(80.0)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let profiles = crate::profile::list_profiles().unwrap_or_else(|e| {
+                        log::warn!("Failed to list profiles: {}", e);
+                        Vec::new()
+                    });
+
+                    let mut selected_idx: Option<usize> = self
+                        .current_profile
+                        .as_ref()
+                        .and_then(|p| profiles.iter().position(|n| n == &p.name));
+
+                    let previous = selected_idx;
+
+                    let mut profile_select =
+                        egui_material3::select(&mut selected_idx)
+                            .variant(egui_material3::SelectVariant::Outlined)
+                            .label("프로필")
+                            .placeholder("없음")
+                            .compact(true)
+                            .width(220.0)
+                            .menu_max_height(300.0);
+
+                    for (idx, name) in profiles.iter().enumerate() {
+                        profile_select = profile_select.option(idx, name.clone());
+                    }
+                    ui.add(profile_select);
+
+                    if selected_idx != previous {
+                        if let Some(idx) = selected_idx {
+                            if let Some(name) = profiles.get(idx) {
+                                self.dlg_profile_password_check.open(name.clone());
+                            }
+                        }
+                    }
+
+                    if ui
+                        .add(MaterialButton::outlined("프로필 만들기").small())
+                        .clicked()
+                    {
+                        self.dlg_profile_create.open();
+                    }
+
+                    if self.current_profile.is_some() {
+                        if ui
+                            .add(MaterialButton::outlined("프로필 삭제").small())
+                            .clicked()
+                        {
+                            if let Some(p) = &self.current_profile {
+                                self.dlg_profile_delete.open(p.name.clone());
+                            }
+                        }
+                        if ui
+                            .add(MaterialButton::outlined("프로필 닫기").small())
+                            .clicked()
+                        {
+                            self.current_profile = None;
+                        }
+                    }
+                });
+            });
 
         // Main tab bar
         let mut tab_idx = self.active_main_tab.index();
@@ -579,6 +636,43 @@ impl DureSijangApp {
 
     fn render_settings_tab(&mut self, ui: &mut egui::Ui) {
         self.side_settings.render_ui(ui, &mut self.settings);
+    }
+
+    fn handle_profile_dialogs(&mut self, ctx: &egui::Context) {
+        // Profile create
+        if let Some(profile_name) = self.dlg_profile_create.show(ctx) {
+            match crate::calc_profile::ProfileManager::create_profile(&profile_name) {
+                Ok(ctx_profile) => {
+                    self.dlg_profile_create.close();
+                    self.current_profile = Some(ctx_profile);
+                }
+                Err(e) => {
+                    self.dlg_profile_create.set_error(e.to_string());
+                }
+            }
+        }
+
+        // Profile password check (no-op verify: just load by name)
+        if let Some(profile_name) = self.dlg_profile_password_check.show(ctx) {
+            match crate::profile::load_profile(&profile_name) {
+                Ok(ctx_profile) => {
+                    self.dlg_profile_password_check.close();
+                    self.current_profile = Some(ctx_profile);
+                }
+                Err(e) => {
+                    self.dlg_profile_password_check.set_error(e.to_string());
+                }
+            }
+        }
+
+        // Profile delete
+        if self.dlg_profile_delete.show(ctx) {
+            if let Some(p) = &self.current_profile {
+                if p.name == self.dlg_profile_delete.profile_name {
+                    self.current_profile = None;
+                }
+            }
+        }
     }
 
     /// Parse RFC5424 log line to extract readable format
@@ -883,6 +977,9 @@ impl eframe::App for DureSijangApp {
             self.ui_internal(ui, frame);
         });
         let bench_ui_us = bench_ui_start.map(|s| s.elapsed().as_micros() as u64);
+
+        // Profile dialogs (shown as overlay windows above central panel)
+        self.handle_profile_dialogs(ctx);
 
         // End webview frame (desktop-only)
         #[cfg(not(target_os = "android"))]

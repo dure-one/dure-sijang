@@ -198,6 +198,12 @@ pub struct DureSijangApp {
     // Browser state (MVVM)
     pub browser_state: crate::browser_stt::BrowserState,
 
+    // Profile system
+    pub current_profile: Option<crate::profile::ProfileContext>,
+    pub dlg_profile_create: crate::dlg_profile_create::DlgProfileCreate,
+    pub dlg_profile_delete: crate::dlg_profile_delete::DlgProfileDelete,
+    pub dlg_profile_password_check: crate::dlg_profile_password_check::DlgProfilePasswordCheck,
+
     // Main tab navigation
     pub active_main_tab: MainTab,
     pub tab_dure_one: crate::tab_dure_one::DureOneTab,

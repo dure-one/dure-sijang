@@ -26,3 +26,4 @@ reference/
 _site/
 .bundle/
 Gemfile.lock
+.claude/

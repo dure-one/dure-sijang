@@ -241,8 +241,11 @@ fn main() -> eframe::Result<()> {
         any(target_os = "linux", target_os = "openbsd")
     ))]
     {
-        gtk::init().expect("Failed to initialize GTK");
-        log::info!("GTK initialized successfully");
+        if let Err(e) = gtk::init() {
+            log::warn!("GTK init failed (no display?): {}. WebView disabled.", e);
+        } else {
+            log::info!("GTK initialized successfully");
+        }
     }
 
     let options = eframe::NativeOptions {
