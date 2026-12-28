@@ -120,14 +120,6 @@ pub fn fetch_postcode_business(
 
 // ── Industry / product category loaders ───────────────────────────────────
 
-#[cfg(debug_assertions)]
-fn industry_codes_source() -> anyhow::Result<String> {
-    let path = "reference/dure.one/web/public/data/KR_industry_ksic11.json";
-    Ok(std::fs::read_to_string(path)
-        .map_err(|e| anyhow::anyhow!("Cannot read {path}: {e}"))?)
-}
-
-#[cfg(not(debug_assertions))]
 fn industry_codes_source() -> anyhow::Result<String> {
     let resp = ureq::get("https://dure.one/data/KR_industry_ksic11.json")
         .call()
@@ -135,14 +127,6 @@ fn industry_codes_source() -> anyhow::Result<String> {
     Ok(resp.into_string()?)
 }
 
-#[cfg(debug_assertions)]
-fn product_categories_source() -> anyhow::Result<String> {
-    let path = "reference/dure.one/web/public/data/KR_product.json";
-    Ok(std::fs::read_to_string(path)
-        .map_err(|e| anyhow::anyhow!("Cannot read {path}: {e}"))?)
-}
-
-#[cfg(not(debug_assertions))]
 fn product_categories_source() -> anyhow::Result<String> {
     let resp = ureq::get("https://dure.one/data/KR_product.json")
         .call()

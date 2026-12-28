@@ -106,3 +106,13 @@ pub struct PostcodeBusinessEntry {
     pub lng: f64,
     pub categories: Vec<String>,
 }
+
+/// A postcode area nearby the user's selected postcode, sorted by haversine distance.
+#[derive(Debug, Clone)]
+pub struct NearbyPostcode {
+    pub postcode: String,
+    pub distance_km: f64,
+    pub business_count: u32,
+    pub lat: f64,
+    pub lng: f64,
+}

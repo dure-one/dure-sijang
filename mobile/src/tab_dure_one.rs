@@ -1,11 +1,10 @@
+use crate::models::directory::NearbyPostcode;
 use crate::viewmodel::{
     directory::{DirectoryCommand, DirectoryViewModel},
     postcode::{PostcodeCommand, PostcodeViewModel},
 };
 use eframe::egui::{self, Ui};
-use egui_material3::{
-    chip_set, elevated_card2, filter_chip, select, MaterialButton, SelectVariant,
-};
+use egui_material3::{elevated_card2, select, MaterialButton, SelectVariant};
 
 const SIDO_LIST: &[(&str, &str)] = &[
     ("gangwon", "강원특별자치도"),
@@ -37,9 +36,8 @@ pub struct DureOneTab {
     pub search_results: Vec<usize>,
     pub current_postcode: String,
     pub current_address: String,
-    pub selected_sigungu: Option<String>,
-    pub selected_top_category: Option<String>,
-    pub selected_prdcat: Option<String>,
+    pub nearby_postcodes: Vec<NearbyPostcode>,
+    pub last_computed_postcode: String,
 }
 
 impl DureOneTab {
@@ -54,9 +52,8 @@ impl DureOneTab {
             search_results: Vec::new(),
             current_postcode: String::new(),
             current_address: String::new(),
-            selected_sigungu: None,
-            selected_top_category: None,
-            selected_prdcat: None,
+            nearby_postcodes: Vec::new(),
+            last_computed_postcode: String::new(),
         }
     }
 
@@ -67,8 +64,14 @@ impl DureOneTab {
         if self.postcode_vm.manifest.is_none() && !self.postcode_vm.manifest_loading {
             self.postcode_vm.send(PostcodeCommand::LoadManifest);
         }
-        if !self.directory_vm.loaded && !self.directory_vm.is_loading {
-            self.directory_vm.send(DirectoryCommand::LoadAll);
+        if self.directory_vm.postcode_business.is_empty() && !self.directory_vm.is_loading {
+            self.directory_vm.send(DirectoryCommand::LoadPostcodeBusiness);
+        }
+        if !self.current_postcode.is_empty()
+            && !self.directory_vm.postcode_business.is_empty()
+            && self.last_computed_postcode != self.current_postcode
+        {
+            self.recompute_nearby();
         }
 
         self.show_address_bar(ui);
@@ -77,8 +80,6 @@ impl DureOneTab {
             self.show_postcode_picker(ui);
         }
 
-        ui.separator();
-        self.show_filters(ui);
         ui.separator();
         self.show_business_grid(ui);
     }
@@ -238,7 +239,6 @@ impl DureOneTab {
                     let road = rec.road_addr();
                     let lot = rec.lot_addr();
                     let bld = rec.n.clone();
-                    let sigungu = rec.g.clone();
 
                     let frame = egui::Frame::group(ui.style())
                         .inner_margin(egui::Margin::symmetric(8_i8, 6_i8));
@@ -264,7 +264,7 @@ impl DureOneTab {
                     {
                         self.current_postcode = zip;
                         self.current_address = road;
-                        self.selected_sigungu = Some(sigungu);
+                        self.nearby_postcodes.clear();
                         self.picker_open = false;
                     }
 
@@ -290,80 +290,6 @@ impl DureOneTab {
             .collect();
     }
 
-    fn show_filters(&mut self, ui: &mut Ui) {
-        if let Some(sg) = self.selected_sigungu.clone() {
-            ui.label("지역");
-            egui::ScrollArea::horizontal()
-                .id_salt("region_scroll")
-                .show(ui, |ui| {
-                    chip_set(ui, |ui| {
-                        let mut sel = true;
-                        if ui.add(filter_chip(&sg, &mut sel)).clicked() && !sel {
-                            self.selected_sigungu = None;
-                            self.current_postcode.clear();
-                            self.current_address.clear();
-                        }
-                    });
-                });
-        }
-
-        if !self.directory_vm.industry_codes.is_empty() {
-            ui.label("업종");
-            let top_cats: Vec<String> = {
-                let mut seen = std::collections::HashSet::new();
-                self.directory_vm
-                    .industry_codes
-                    .iter()
-                    .map(|c| c.top_level().to_string())
-                    .filter(|s| seen.insert(s.clone()))
-                    .take(20)
-                    .collect()
-            };
-            egui::ScrollArea::horizontal()
-                .id_salt("upjong_scroll")
-                .show(ui, |ui| {
-                    chip_set(ui, |ui| {
-                        for cat in &top_cats {
-                            let mut sel =
-                                self.selected_top_category.as_deref() == Some(cat.as_str());
-                            if ui.add(filter_chip(cat, &mut sel)).clicked() {
-                                self.selected_top_category =
-                                    if sel { Some(cat.clone()) } else { None };
-                                self.selected_prdcat = None;
-                            }
-                        }
-                    });
-                });
-        }
-
-        let prdcats: Vec<String> = {
-            let mut seen = std::collections::HashSet::new();
-            self.directory_vm
-                .product_categories
-                .iter()
-                .map(|c| c.prdcat.clone())
-                .filter(|s| seen.insert(s.clone()))
-                .collect()
-        };
-        if !prdcats.is_empty() {
-            ui.label("상품 카테고리");
-            egui::ScrollArea::horizontal()
-                .id_salt("prdcat_scroll")
-                .show(ui, |ui| {
-                    chip_set(ui, |ui| {
-                        for cat in &prdcats {
-                            let mut sel =
-                                self.selected_prdcat.as_deref() == Some(cat.as_str());
-                            if ui.add(filter_chip(cat, &mut sel)).clicked() {
-                                self.selected_prdcat =
-                                    if sel { Some(cat.clone()) } else { None };
-                            }
-                        }
-                    });
-                });
-        }
-    }
-
     fn show_business_grid(&mut self, ui: &mut Ui) {
         if self.directory_vm.is_loading {
             ui.horizontal(|ui| {
@@ -376,56 +302,31 @@ impl DureOneTab {
             ui.colored_label(egui::Color32::RED, format!("로딩 실패: {err}"));
             if ui.button("재시도").clicked() {
                 self.directory_vm.error = None;
-                self.directory_vm.send(DirectoryCommand::LoadAll);
+                self.directory_vm.send(DirectoryCommand::LoadPostcodeBusiness);
             }
             return;
         }
 
-        let filtered: Vec<_> = self
-            .directory_vm
-            .entries
-            .iter()
-            .filter(|e| {
-                self.selected_sigungu
-                    .as_ref()
-                    .map(|sg| e.address.contains(sg.as_str()))
-                    .unwrap_or(true)
-                    && self
-                        .selected_top_category
-                        .as_ref()
-                        .map(|cat| {
-                            self.directory_vm
-                                .industry_codes
-                                .iter()
-                                .find(|c| c.code == e.ksic_code)
-                                .map(|c| c.top_level() == cat.as_str())
-                                .unwrap_or(false)
-                        })
-                        .unwrap_or(true)
-                    && self
-                        .selected_prdcat
-                        .as_ref()
-                        .map(|cat| {
-                            self.directory_vm
-                                .product_categories
-                                .iter()
-                                .find(|c| c.prdcat_id == e.prdcat_id)
-                                .map(|c| c.prdcat == *cat)
-                                .unwrap_or(false)
-                        })
-                        .unwrap_or(true)
-            })
-            .cloned()
-            .collect();
-
-        if filtered.is_empty() {
+        if self.current_postcode.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(32.0);
-                ui.label(if self.directory_vm.entries.is_empty() {
-                    "지역을 선택하면 사업체 목록이 표시됩니다."
-                } else {
-                    "선택한 필터에 해당하는 사업체가 없습니다."
-                });
+                ui.label("주소를 선택하면 근처 사업체 지역이 표시됩니다.");
+            });
+            return;
+        }
+
+        if self.nearby_postcodes.is_empty() && !self.directory_vm.postcode_business.is_empty() {
+            ui.vertical_centered(|ui| {
+                ui.add_space(32.0);
+                ui.label("선택한 주소 반경 3km 내 사업체 지역이 없습니다.");
+            });
+            return;
+        }
+
+        if self.nearby_postcodes.is_empty() {
+            ui.vertical_centered(|ui| {
+                ui.add_space(32.0);
+                ui.spinner();
             });
             return;
         }
@@ -438,23 +339,66 @@ impl DureOneTab {
         egui::ScrollArea::vertical()
             .id_salt("biz_scroll")
             .show(ui, |ui| {
-                for chunk in filtered.chunks(cols) {
+                for chunk in self.nearby_postcodes.chunks(cols) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(gutter, gutter);
-                        for entry in chunk {
+                        for area in chunk {
+                            let dist = format!("{:.1} km", area.distance_km);
+                            let biz = format!("사업체 {}개", area.business_count);
                             let card = elevated_card2()
-                                .header(&entry.name, Some(entry.address.as_str()))
+                                .header(&area.postcode, Some(dist.as_str()))
                                 .content(|ui| {
-                                    ui.label(&entry.ksic_code);
+                                    ui.label(&biz);
                                 })
                                 .width(card_w)
-                                .clickable(true);
-                            if ui.add(card).clicked() && entry.mycart_url.is_some() {
-                                log::info!("Selected mycart store: {}", entry.name);
-                            }
+                                .clickable(false);
+                            ui.add(card);
                         }
                     });
                 }
             });
     }
+
+    fn recompute_nearby(&mut self) {
+        let origin = match self.directory_vm.postcode_business.get(&self.current_postcode) {
+            Some(e) => (e.lat, e.lng),
+            None => return,
+        };
+        let mut nearby: Vec<NearbyPostcode> = self
+            .directory_vm
+            .postcode_business
+            .iter()
+            .filter_map(|(postcode, entry)| {
+                let d = haversine_km(origin.0, origin.1, entry.lat, entry.lng);
+                if d <= 3.0 {
+                    Some(NearbyPostcode {
+                        postcode: postcode.clone(),
+                        distance_km: d,
+                        business_count: entry.business_count,
+                        lat: entry.lat,
+                        lng: entry.lng,
+                    })
+                } else {
+                    None
+                }
+            })
+            .collect();
+        nearby.sort_by(|a, b| {
+            a.distance_km
+                .partial_cmp(&b.distance_km)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        nearby.truncate(50);
+        self.nearby_postcodes = nearby;
+        self.last_computed_postcode = self.current_postcode.clone();
+    }
+}
+
+fn haversine_km(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
+    const R: f64 = 6371.0;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlng = (lng2 - lng1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlng / 2.0).sin().powi(2);
+    2.0 * R * a.sqrt().asin()
 }
