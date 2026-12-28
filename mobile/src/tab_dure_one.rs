@@ -310,6 +310,24 @@ impl DureOneTab {
             return;
         }
 
+        // ── Debug info panel ──────────────────────────────────────────────────
+        {
+            let map_size = self.directory_vm.postcode_business.len();
+            let in_map = self.directory_vm.postcode_business.contains_key(&self.current_postcode);
+            let sample: Vec<&String> =
+                self.directory_vm.postcode_business.keys().take(3).collect();
+            ui.collapsing("🔍 debug", |ui| {
+                ui.label(format!("postcode_business 크기: {map_size}"));
+                ui.label(format!("current_postcode: '{}'", self.current_postcode));
+                ui.label(format!("postcode in map: {in_map}"));
+                ui.label(format!("search_radius_km: {:.0}", self.search_radius_km));
+                ui.label(format!("last_computed: '{}'", self.last_computed_postcode));
+                ui.label(format!("nearby count: {}", self.nearby_postcodes.len()));
+                ui.label(format!("map sample keys: {sample:?}"));
+            });
+        }
+        // ──────────────────────────────────────────────────────────────────────
+
         if self.current_postcode.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(32.0);
@@ -373,9 +391,28 @@ impl DureOneTab {
     }
 
     fn recompute_nearby(&mut self) {
+        // Always mark as computed to prevent per-frame re-triggering even on early return.
+        self.last_computed_postcode = self.current_postcode.clone();
+
         let origin = match self.directory_vm.postcode_business.get(&self.current_postcode) {
-            Some(e) => (e.lat, e.lng),
-            None => return,
+            Some(e) => {
+                log::info!(
+                    "[nearby] origin postcode={} lat={:.4} lng={:.4} map_size={}",
+                    self.current_postcode, e.lat, e.lng,
+                    self.directory_vm.postcode_business.len()
+                );
+                (e.lat, e.lng)
+            }
+            None => {
+                log::info!(
+                    "[nearby] postcode '{}' NOT found in postcode_business map (size={}). \
+                     first 5 keys: {:?}",
+                    self.current_postcode,
+                    self.directory_vm.postcode_business.len(),
+                    self.directory_vm.postcode_business.keys().take(5).collect::<Vec<_>>()
+                );
+                return;
+            }
         };
         // Auto-expand radius in +3km steps until we find at least one result (max 30km).
         loop {
@@ -405,13 +442,16 @@ impl DureOneTab {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
             nearby.truncate(50);
+            log::info!(
+                "[nearby] radius={:.0}km → {} results",
+                radius, nearby.len()
+            );
             if !nearby.is_empty() || radius >= 30.0 {
                 self.nearby_postcodes = nearby;
                 break;
             }
             self.search_radius_km += 3.0;
         }
-        self.last_computed_postcode = self.current_postcode.clone();
     }
 }
 
